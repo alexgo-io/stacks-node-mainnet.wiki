@@ -58,4 +58,10 @@ gh release -R $REPO upload block-$BLOCK postgresql.tar.gz.*
 gh release -R $REPO upload block-$BLOCK stacks-node.tar.gz.*
 gh release -R $REPO edit block-$BLOCK --draft=false --latest
 
+# Clean up archives
+TOTAL=$(gh release -R $REPO ls | wc -l)
+TO_DEL=$(($TOTAL - 7))
+gh release -R $REPO ls | grep 'block-' | grep -v latest | tail -${TO_DEL} | awk '{print $2}' | while read tag; do
+  gh release -R $REPO delete -y --cleanup-tag $tag
+done
 ```
