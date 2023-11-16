@@ -1,36 +1,37 @@
 ## How is the backup built
 
-We have a server running an up-to-date stacks node along with the api server, the same setup as described in this repo, except that the data folders are in a btrfs subvolume at `/data/mainnet`.
-
-And we run the following script in cronjob to take a snapshot every day.
+We use a dedicated server to run a stacks node along with the api server, and it take a snapshot every day using the following script.
 
 ```bash
 #!/bin/bash
+set -e
 REPO=alexgo-io/stacks-node-mainnet
-RELEASE_DIR=~/gh-release
-rm -rf $RELEASE_DIR
-mkdir $RELEASE_DIR
+NODE_DIR=/srv/stacks-node-mainnet
+RELEASE_DIR=/mnt/snapshot
+rm -rf $RELEASE_DIR/*
 curl -s http://127.0.0.1:3999/extended/v1/status | jq > $RELEASE_DIR/status.json
 curl -s http://127.0.0.1:3999/v2/info | jq > $RELEASE_DIR/info.json
 export BLOCK=$(cat $RELEASE_DIR/status.json | jq .chain_tip.block_height)
 export API_VERSION=$(cat $RELEASE_DIR/status.json | jq -r .server_version)
 export NODE_VERSION=$(cat $RELEASE_DIR/info.json | jq -r .server_version)
+export PG_VERSION=$(docker exec stacks_postgres postgres -V)
+
+if [ -z "$BLOCK" ] || [ -z "$API_VERSION" ] || [ -z "$NODE_VERSION" ] || [ -z "$PG_VERSION" ]; then
+  echo "Failed to get block/version info, aborted."
+  exit -1
+fi
 echo "Starting backup at block height $BLOCK, $API_VERSION, $NODE_VERSION"
 
-cd /data/mainnet
+cd $NODE_DIR
 ./stop.sh
-btrfs subvolume snapshot /data/mainnet -r /data/snapshot
-./start.sh
-cd /data/snapshot
-
 bash -c "tar -Oczv postgresql | split -b 2000M -d - $RELEASE_DIR/postgresql.tar.gz." &
 bash -c "tar -Oczv stacks-node | split -b 2000M -d - $RELEASE_DIR/stacks-node.tar.gz." &
 wait
+./start.sh
 
 cd $RELEASE_DIR
-btrfs subvolume delete /data/snapshot
 
-echo "Block height: $BLOCK, $NODE_VERSION, $API_VERSION" > NOTES.md
+echo "Block height: $BLOCK, $NODE_VERSION, $API_VERSION, $PG_VERSION" > NOTES.md
 echo >> NOTES.md
 echo "To restore from this backup, run the following scripts:" >> NOTES.md
 
@@ -52,7 +53,7 @@ done
 echo 'true'"'"' | tar -zxv
 ```' >> NOTES.md
 
-gh release -R $REPO create block-$BLOCK --draft --notes-file NOTES.md
+gh release -R $REPO create block-$BLOCK -t "Block $BLOCK Snapshot" --draft --notes-file NOTES.md
 gh release -R $REPO upload block-$BLOCK *.json
 gh release -R $REPO upload block-$BLOCK postgresql.tar.gz.*
 gh release -R $REPO upload block-$BLOCK stacks-node.tar.gz.*
