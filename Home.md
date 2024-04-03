@@ -44,7 +44,7 @@ bash -c '"'" >> NOTES.md
 ls postgresql.tar.zstd.* | sort | while read FILE; do
 echo "curl -L https://github.com/$REPO/releases/download/block-$BLOCK/$FILE && \\" >> NOTES.md
 done
-echo 'true'"'"' | tar -I zstd -xvpf
+echo 'true'"'"' | tar -I zstd -xvp
 ```' >> NOTES.md
 
 echo >> NOTES.md
@@ -53,7 +53,7 @@ bash -c '"'" >> NOTES.md
 ls stacks-node.tar.zstd.* | sort | while read FILE; do
 echo "curl -L https://github.com/$REPO/releases/download/block-$BLOCK/$FILE && \\" >> NOTES.md
 done
-echo 'true'"'"' | tar -I zstd -xvpf
+echo 'true'"'"' | tar -I zstd -xvp
 ```' >> NOTES.md
 
 gh release -R $REPO create block-$BLOCK -t "Block $BLOCK Snapshot" --draft --notes-file NOTES.md
